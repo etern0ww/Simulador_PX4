@@ -21,8 +21,23 @@ function Scene() {
     const drones = swarm.getAllDrones();
     for (const drone of drones) {
       if (!droneGeometries.current.has(drone.id)) {
-        const baseGeometry = new THREE.CylinderGeometry(0.45, 0.45, 0.25, 16);
-        const bodyGeometry = new THREE.ConeGeometry(0.35, 0.35, 16);
+        const geometry = new THREE.BufferGeometry();
+        const vertices = new Float32Array([
+          -0.4, -0.4, 0.0,
+           0.4, -0.4, 0.0,
+           0.4,  0.4, 0.0,
+           0.0,  0.0, 0.6,
+        ]);
+        const indices = [
+          0, 1, 2,
+          0, 1, 3,
+          1, 2, 3,
+          2, 0, 3,
+        ];
+        geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+
         const material = new THREE.MeshStandardMaterial({
           color: new THREE.Color(drone.config.color[0], drone.config.color[1], drone.config.color[2]),
           emissive: new THREE.Color(0x111111),
@@ -31,17 +46,9 @@ function Scene() {
           side: THREE.DoubleSide,
         });
 
-        const base = new THREE.Mesh(baseGeometry, material);
-        base.rotation.x = Math.PI / 2;
-        base.position.z = 0.125;
-        base.castShadow = true;
-        base.receiveShadow = true;
-
-        const body = new THREE.Mesh(bodyGeometry, material);
-        body.rotation.x = Math.PI / 2;
-        body.position.z = 0.35;
-        body.castShadow = true;
-        body.receiveShadow = true;
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
 
         const indicator = new THREE.Mesh(
           new THREE.SphereGeometry(0.10, 12, 12),
@@ -50,11 +57,10 @@ function Scene() {
             emissive: new THREE.Color(drone.config.color[0], drone.config.color[1], drone.config.color[2]).multiplyScalar(0.4),
           })
         );
-        indicator.position.set(0, 0, 0.45);
+        indicator.position.set(0, 0.1, 0.25);
 
         const group = new THREE.Group();
-        group.add(base);
-        group.add(body);
+        group.add(mesh);
         group.add(indicator);
 
         const trailMaterial = new THREE.LineBasicMaterial({
@@ -81,7 +87,7 @@ function Scene() {
       const droneGeom = droneGeometries.current.get(drone.id);
       if (droneGeom) {
         const pos = drone.state.position;
-        droneGeom.position.set(pos.x, pos.y, Math.max(pos.z, 0) + 0.25);
+        droneGeom.position.set(pos.x, pos.y, Math.max(pos.z, 0) + 0.5);
         droneGeom.rotation.z = (drone.state.rotation.yaw * Math.PI) / 180;
       }
     }
