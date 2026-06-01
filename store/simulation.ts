@@ -161,9 +161,107 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
   setSelectedMissionPreset: (preset: string) => set({ selectedMissionPreset: preset }),
 
   executeMissionCode: (code: string) => {
-    // Parse e executa código de missão
-    // Implementação básica - será expandida
-    console.log('Executando código:', code);
+    const { swarm, selectedDroneId } = get();
+    if (!swarm) return;
+
+    const parseNumber = (value: string, fallback = 0) => {
+      const parsed = Number(value.trim());
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+
+    const executeCommand = (drone: DroneImpl | undefined, command: string, args: string[]) => {
+      if (!drone) return;
+      switch (command) {
+        case 'arm':
+          drone.arm();
+          break;
+        case 'disarm':
+          drone.disarm();
+          break;
+        case 'takeoff': {
+          const altitude = parseNumber(args[0], drone.state.position.z + 2);
+          drone.takeoff(altitude);
+          break;
+        }
+        case 'land':
+          drone.land();
+          break;
+        case 'goto': {
+          const x = parseNumber(args[0], drone.state.position.x);
+          const y = parseNumber(args[1], drone.state.position.y);
+          const z = parseNumber(args[2], drone.state.position.z);
+          const speed = parseNumber(args[3], 3);
+          drone.goto({ x, y, z }, speed);
+          break;
+        }
+        case 'mode': {
+          const mode = args[0]?.replace(/['"\s]/g, '') as any;
+          drone.setFlightMode(mode);
+          break;
+        }
+        case 'rtl': {
+          const home = drone.config.position;
+          drone.goto({ x: home[0], y: home[1], z: home[2] }, 3);
+          break;
+        }
+        case 'orbit': {
+          const radius = parseNumber(args[0], 3);
+          const degrees = parseNumber(args[1], 0) * (Math.PI / 180);
+          const altitude = parseNumber(args[2], drone.state.position.z);
+          const speed = parseNumber(args[3], 2);
+          const cx = drone.state.position.x + radius * Math.cos(degrees);
+          const cy = drone.state.position.y + radius * Math.sin(degrees);
+          drone.goto({ x: cx, y: cy, z: altitude }, speed);
+          break;
+        }
+        default:
+          break;
+      }
+    };
+
+    const lines = code
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\/\/.*$/, '').trim())
+      .filter(Boolean);
+
+    for (const line of lines) {
+      const match = line.match(/^([A-Za-z0-9_]+\.)?([A-Za-z_][A-Za-z0-9_]*)\((.*)\)$/);
+      if (!match) continue;
+
+      const prefix = match[1] ? match[1].slice(0, -1) : undefined;
+      const command = match[2];
+      const argString = match[3] || '';
+      const args = argString.split(',').map((arg) => arg.trim()).filter(Boolean);
+
+      if (prefix) {
+        const drone = swarm.getDrone(prefix);
+        executeCommand(drone, command, args);
+      } else if (selectedDroneId) {
+        const drone = swarm.getDrone(selectedDroneId);
+        executeCommand(drone, command, args);
+      } else {
+        switch (command) {
+          case 'arm':
+            swarm.armAll();
+            break;
+          case 'disarm':
+            swarm.disarmAll();
+            break;
+          case 'takeoff': {
+            const altitude = parseNumber(args[0], 3);
+            swarm.takeoffAll(altitude);
+            break;
+          }
+          case 'land':
+            swarm.landAll();
+            break;
+          default:
+            break;
+        }
+      }
+    }
+
+    set({ isRunning: true, isPaused: false });
   },
 
   // Painéis
